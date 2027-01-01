@@ -1,24 +1,60 @@
+
+# ==============================
 # Python
+# ==============================
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# ==============================
+# Environnements virtuels
+# ==============================
 .venv/
 venv/
-.env
+env/
 
-# Datasets
-data/raw/
-data/**/*.jpg
-data/**/*.jpeg
-data/**/*.png
-*.zip
+# ==============================
+# IDE
+# ==============================
+.vscode/
+.idea/
+*.iml
 
-# Model checkpoints
-*.pth
-*.pt
-*.h5
+# ==============================
+# Fichiers système
+# ==============================
+.DS_Store
+Thumbs.db
+desktop.ini
 
-# Jupyter
+# ==============================
+# Dataset archive (environ 1 Go)
+# ==============================
+asl_project_data.zip
+
+# ==============================
+# Vidéos temporaires de test
+# ==============================
+data/videos/*
+!data/videos/.gitkeep
+
+# ==============================
+# Logs et fichiers temporaires
+# ==============================
+*.log
+*.tmp
+*.temp
+
+# ==============================
+# Jupyter Notebook
+# ==============================
 .ipynb_checkpoints/
 
-# IDE
-.vscode/
+# ==============================
+# Fichiers temporaires ML
+# ==============================
+*.cache
+# Dataset brut volumineux
+data/raw/

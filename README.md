@@ -1,104 +1,215 @@
-# 🤟 Sign Language Recognition
+# Sign Language Recognition Using CNN, MediaPipe and LSTM
 
-A deep learning application that recognizes American Sign Language (ASL) hand signs from images using a Convolutional Neural Network (CNN), with an interactive web interface built with Streamlit.
+## 1. Project Overview
 
----
+This project aims to develop a computer vision application for sign language recognition using deep learning and hand landmark tracking.
 
-## 📌 Project Overview
+The system combines image-based sign classification with real-time hand tracking and temporal gesture recognition.
 
-This project trains a CNN model to classify hand sign images into one of **25 ASL alphabet letters** (A–Y, excluding J which requires motion). The trained model is then deployed via a simple web application where users can upload an image and get an instant prediction.
+It provides two complementary recognition approaches:
+- **CNN:** Classifies static hand sign images.
+- **MediaPipe + LSTM:** Tracks hand landmarks across video frames and recognizes predefined signs from temporal sequences.
 
----
+## 2. Main Features
 
-## 🗂️ Project Structure
+- Static hand sign recognition from uploaded images.
+- Hand landmark detection and tracking using MediaPipe.
+- Video-based sign recognition.
+- Webcam-based gesture recognition.
+- Temporal sequence analysis using LSTM.
+- Prediction visualization and confidence display.
 
+## 3. Technologies
+
+- Python
+- PyTorch
+- Torchvision
+- OpenCV
+- MediaPipe Tasks
+- Streamlit
+- NumPy
+- Pandas
+- Matplotlib
+- Scikit-learn
+
+## 4. Dataset
+
+### ASL Alphabet Dataset
+
+The image classification component uses the ASL Alphabet dataset:
+- 29 classes: A–Z, `del`, `nothing`, and `space`.
+- 87,000 images.
+- Stratified training, validation and test splits.
+
+### Landmark Dataset
+
+The temporal recognition component uses a custom dataset collected with a webcam:
+- Five predefined classes: A, B, C, D and E.
+- 30 sequences per class.
+- 30 frames per sequence.
+- 21 hand landmarks per frame.
+- 63 features per frame (x, y, z).
+
+## 5. Model Architecture
+
+### CNN
+
+A convolutional neural network is trained to classify static hand sign images.
+
+### Hand Tracking
+
+MediaPipe Hand Landmarker detects 21 hand landmarks in video frames.
+
+### LSTM
+
+The LSTM model processes sequences of 30 frames, each containing 63 landmark features, to recognize predefined signs.
+
+## 6. Experimental Results
+
+### CNN Model Comparison
+
+| Model | Accuracy | Macro-F1 |
+|---|---:|---:|
+| CNN Baseline | 93.14% | 92.70% |
+| CNN Improved | 99.61% | 99.55% |
+| ResNet18 Transfer Learning | 97.25% | 96.96% |
+
+The improved CNN achieved the best performance among the evaluated image classification models.
+
+### LSTM Evaluation
+
+- Test accuracy: 95.65%
+- Test sequences: 23
+- Recognized classes: A, B, C, D and E
+
+The LSTM evaluation uses a small test set collected from the custom landmark dataset. Further testing with independent users and recording sessions is required to assess generalization.
+
+## 7. Project Structure
+
+```text
+SignLanguageRecognition/
+├── app.py
+├── train.py
+├── train_lstm.py
+├── requirements.txt
+├── README.md
+├── .gitignore
+├── data/
+│   ├── raw/
+│   ├── splits/
+│   ├── landmarks/
+│   └── videos/
+├── models/
+│   ├── best_cnn.pth
+│   ├── lstm_landmarks.pth
+│   ├── lstm_classes.json
+│   └── hand_landmarker.task
+├── src/
+│   ├── data/
+│   ├── models/
+│   └── tracking/
+├── experiments/
+│   └── results/
+├── notebooks/
+├── reports/
+└── demo/
 ```
-├── final_notebook.ipynb   # Training notebook (data loading, model training, evaluation)
-├── model_final.pth        # Trained PyTorch model weights
-├── app.py                 # Streamlit web application
-└── README.md
-```
 
----
+## 8. Installation
 
-## 🧠 Model Architecture
-
-The model (`CNNBaseline`) is a custom CNN built with PyTorch:
-
-| Layer | Details |
-|---|---|
-| Conv2D (1 → 32) | kernel 3×3, padding 1 |
-| ReLU + MaxPool2d | stride 2 |
-| Conv2D (32 → 64) | kernel 3×3, padding 1 |
-| ReLU + MaxPool2d | stride 2 |
-| Flatten | — |
-| Linear (3136 → 128) | ReLU + Dropout (0.5) |
-| Linear (128 → 25) | Output (25 classes) |
-
-**Input**: Grayscale 28×28 image  
-**Output**: One of 25 ASL letter classes (A–Y)
-
----
-
-## 🚀 Getting Started
-
-### 1. Install Dependencies
+Clone the repository:
 
 ```bash
-pip install torch torchvision streamlit Pillow
+git clone https://github.com/rymzaier1/SignLanguageRecognition.git
+cd SignLanguageRecognition
 ```
 
-### 2. Run the Application
+Create a virtual environment:
+
+```bash
+python -m venv .venv
+```
+
+Activate it on Windows:
+
+```powershell
+.venv\Scripts\activate
+```
+
+Install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Download the MediaPipe hand landmark model if it is not included in the repository:
+
+```powershell
+New-Item -ItemType Directory -Force models
+Invoke-WebRequest `
+  -Uri "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" `
+  -OutFile "models/hand_landmarker.task"
+```
+
+## 9. Run the Application
+
+Launch the Streamlit application:
 
 ```bash
 streamlit run app.py
 ```
 
-Make sure `model_final.pth` is in the same directory as `app.py`.
+## 10. Model Training
 
-### 3. Use the App
+Train the CNN:
 
-1. Open the Streamlit URL in your browser (usually `http://localhost:8501`)
-2. Upload a hand sign image (JPG, JPEG, or PNG)
-3. The predicted letter will be displayed instantly
+```bash
+python train.py --model cnn --epochs 1 --batch_size 16
+```
 
----
+Train the LSTM:
 
-## 🖼️ Preprocessing Pipeline
+```bash
+python train_lstm.py
+```
 
-Before inference, images are transformed:
+The image dataset and landmark sequences must be prepared before training.
 
-1. Convert to **grayscale**
-2. Resize to **28×28 pixels**
-3. Convert to **tensor**
-4. Normalize with mean `0.5` and std `0.5`
+## 11. Results and Visualizations
 
----
+Experimental plots and evaluation files are available in:
 
-## 📊 Classes
+```text
+experiments/results/
+```
 
-The model recognizes 25 letters: **A B C D E F G H I J K L M N O P Q R S T U V W X Y**
+These include:
+- Class distribution.
+- Sample dataset images.
+- Confusion matrices.
+- Training and validation learning curves.
+- Model comparison metrics.
 
-> ⚠️ The letter **Z** is excluded as it requires a dynamic gesture (motion-based).
+## 12. Limitations
 
----
+- The temporal recognition model currently supports five predefined static alphabet signs: A, B, C, D and E.
+- It does not provide continuous sign language translation.
+- LSTM evaluation uses a limited custom dataset.
+- Performance may vary depending on lighting, camera quality, hand position and user differences.
+- Additional recordings from independent users are needed to evaluate generalization.
 
-## 📁 Dataset
+## 13. Future Improvements
 
-The model was trained on the [Sign Language MNIST](https://www.kaggle.com/datasets/datamunge/sign-language-mnist) dataset — a 28×28 grayscale image dataset modeled after the classic MNIST format, containing 27,455 training and 7,172 test cases.
+- Expand the landmark dataset to additional signs.
+- Collect recordings from multiple participants.
+- Improve robustness under different lighting and camera conditions.
+- Explore continuous sign recognition.
+- Add sentence-level translation.
 
----
+## 14. Author
 
-## 🛠️ Tech Stack
+**Rym ZAIER**
 
-- **Python 3.x**
-- **PyTorch** — model definition and inference
-- **Torchvision** — image transforms
-- **Streamlit** — web interface
-- **Pillow** — image loading
+Engineering Degree Student – Data Science and Artificial Intelligence
 
----
-
-## 📄 License
-
-This project is for educational purposes.
+GitHub: https://github.com/rymzaier1
