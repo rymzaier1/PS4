@@ -50,6 +50,8 @@ def normalize_sequence(sequence):
             f"Expected ({SEQUENCE_LENGTH}, {FEATURES_PER_FRAME}), "
             f"received {sequence.shape}"
         )
+    if not np.isfinite(sequence).all():
+        raise ValueError("Sequence contains NaN or infinite values.")
 
     sequence = sequence.reshape(SEQUENCE_LENGTH, 21, 3).copy()
     sequence -= sequence[:, 0:1, :]
@@ -67,7 +69,6 @@ def load_dataset():
         class_dir = DATA_DIR / label
         files = sorted(class_dir.glob("*.npy")) if class_dir.is_dir() else []
         print(f"{label}: {len(files)} séquences")
-
         if not files:
             missing_classes.append(label)
 
@@ -82,20 +83,21 @@ def load_dataset():
     if missing_classes:
         raise RuntimeError(
             "Classes sans séquence: " + ", ".join(missing_classes)
-            + ". Ajoute des fichiers .npy dans data/landmarks/<classe>/."
+            + ". Ajoute les fichiers .npy dans data/landmarks/<classe>/."
         )
 
     X = np.asarray(features, dtype=np.float32)
     y = np.asarray(labels, dtype=np.int64)
-
     counts = np.bincount(y, minlength=len(CLASSES))
-    if np.any(counts < 3):
+
+    # With a 70/15/15 stratified split, tiny classes can make the second
+    # stratified split impossible. Seven samples per class is a safe minimum.
+    if np.any(counts < 7):
         details = {CLASSES[i]: int(counts[i]) for i in range(len(CLASSES))}
         raise RuntimeError(
-            "Il faut au moins 3 séquences par classe pour le découpage "
-            f"stratifié train/validation/test. Comptages: {details}"
+            "Il faut au moins 7 séquences par classe pour effectuer "
+            f"le découpage stratifié 70/15/15. Comptages: {details}"
         )
-
     return X, y
 
 
@@ -104,19 +106,13 @@ def make_loader(features, labels, shuffle=False):
         torch.as_tensor(features, dtype=torch.float32),
         torch.as_tensor(labels, dtype=torch.long),
     )
-    return DataLoader(
-        dataset,
-        batch_size=BATCH_SIZE,
-        shuffle=shuffle,
-        num_workers=0,
-    )
+    return DataLoader(dataset, batch_size=BATCH_SIZE, shuffle=shuffle, num_workers=0)
 
 
 def evaluate(model, loader, criterion, device):
     model.eval()
     total_loss = 0.0
     predictions, targets = [], []
-
     with torch.no_grad():
         for inputs, labels in loader:
             inputs = inputs.to(device)
@@ -125,7 +121,6 @@ def evaluate(model, loader, criterion, device):
             total_loss += criterion(outputs, labels).item()
             predictions.extend(outputs.argmax(dim=1).cpu().tolist())
             targets.extend(labels.cpu().tolist())
-
     return (
         total_loss / max(len(loader), 1),
         np.asarray(targets, dtype=np.int64),
@@ -141,19 +136,12 @@ def main():
     X, y = load_dataset()
     print("Dataset:", X.shape, "| Labels:", y.shape)
 
-    # Stratified 70/15/15 split. The test set is kept untouched until final evaluation.
     indices = np.arange(len(y))
     train_idx, temp_idx = train_test_split(
-        indices,
-        test_size=0.30,
-        random_state=SEED,
-        stratify=y,
+        indices, test_size=0.30, random_state=SEED, stratify=y
     )
     val_idx, test_idx = train_test_split(
-        temp_idx,
-        test_size=0.50,
-        random_state=SEED,
-        stratify=y[temp_idx],
+        temp_idx, test_size=0.50, random_state=SEED, stratify=y[temp_idx]
     )
 
     X_train, y_train = X[train_idx], y[train_idx]
@@ -176,17 +164,13 @@ def main():
         num_layers=2,
         num_classes=len(CLASSES),
     ).to(device)
-
     criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=LEARNING_RATE,
-        weight_decay=1e-4,
+        model.parameters(), lr=LEARNING_RATE, weight_decay=1e-4
     )
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-
     best_path = MODEL_DIR / "lstm_landmarks.pth"
     history_path = RESULTS_DIR / "lstm_training_history.json"
     best_val_loss = float("inf")
@@ -200,8 +184,7 @@ def main():
         running_loss = 0.0
 
         for inputs, labels in train_loader:
-            inputs = inputs.to(device)
-            labels = labels.to(device)
+            inputs, labels = inputs.to(device), labels.to(device)
             optimizer.zero_grad(set_to_none=True)
             outputs = model(inputs)
             loss = criterion(outputs, labels)
@@ -217,19 +200,14 @@ def main():
         val_macro_f1 = f1_score(
             val_targets, val_predictions, average="macro", zero_division=0
         )
-
-        row = {
+        history.append({
             "epoch": epoch + 1,
             "train_loss": float(train_loss),
             "val_loss": float(val_loss),
             "val_accuracy": float(val_accuracy),
             "val_macro_f1": float(val_macro_f1),
-        }
-        history.append(row)
-        history_path.write_text(
-            json.dumps(history, indent=2),
-            encoding="utf-8",
-        )
+        })
+        history_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
 
         print(
             f"Epoch {epoch + 1:02d}/{EPOCHS} | "
@@ -242,7 +220,7 @@ def main():
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             epochs_without_improvement = 0
-            # Save a plain state_dict for compatibility with VideoProcessor.
+            # Keep a plain state_dict for compatibility with VideoProcessor.
             torch.save(model.state_dict(), best_path)
         else:
             epochs_without_improvement += 1
@@ -251,19 +229,13 @@ def main():
             print(f"Early stopping after {epoch + 1} epochs.")
             break
 
-    # Final held-out test evaluation uses only the checkpoint selected on validation.
-    model.load_state_dict(torch.load(best_path, map_location=device, weights_only=True))
+    model.load_state_dict(
+        torch.load(best_path, map_location=device, weights_only=True)
+    )
     test_loss, test_targets, test_predictions = evaluate(
         model, test_loader, criterion, device
     )
 
-    test_accuracy = accuracy_score(test_targets, test_predictions)
-    test_macro_f1 = f1_score(
-        test_targets, test_predictions, average="macro", zero_division=0
-    )
-    test_balanced_accuracy = balanced_accuracy_score(
-        test_targets, test_predictions
-    )
     report = classification_report(
         test_targets,
         test_predictions,
@@ -272,11 +244,8 @@ def main():
         zero_division=0,
     )
     matrix = confusion_matrix(
-        test_targets,
-        test_predictions,
-        labels=list(range(len(CLASSES))),
+        test_targets, test_predictions, labels=list(range(len(CLASSES)))
     )
-
     metrics = {
         "model": "LSTM",
         "seed": SEED,
@@ -286,24 +255,26 @@ def main():
         "validation_sequences": int(len(val_idx)),
         "test_sequences": int(len(test_idx)),
         "test_loss": float(test_loss),
-        "test_accuracy": float(test_accuracy),
-        "test_macro_f1": float(test_macro_f1),
-        "test_balanced_accuracy": float(test_balanced_accuracy),
+        "test_accuracy": float(accuracy_score(test_targets, test_predictions)),
+        "test_macro_f1": float(f1_score(
+            test_targets, test_predictions, average="macro", zero_division=0
+        )),
+        "test_balanced_accuracy": float(
+            balanced_accuracy_score(test_targets, test_predictions)
+        ),
         "classes": CLASSES,
-        "note": (
-            "Random stratified sequence split. If multiple sequences come "
-            "from the same recording session or participant, use a grouped "
-            "participant/session split for a stronger generalization estimate."
+        "evaluation_note": (
+            "Random stratified sequence split. If sequences share a participant "
+            "or recording session, use a grouped split by participant/session "
+            "to estimate generalization without session leakage."
         ),
     }
 
     (RESULTS_DIR / "lstm_test_metrics.json").write_text(
-        json.dumps(metrics, indent=2),
-        encoding="utf-8",
+        json.dumps(metrics, indent=2), encoding="utf-8"
     )
     (RESULTS_DIR / "lstm_classification_report.txt").write_text(
-        report,
-        encoding="utf-8",
+        report, encoding="utf-8"
     )
     np.savetxt(
         RESULTS_DIR / "lstm_confusion_matrix.csv",
@@ -314,8 +285,7 @@ def main():
         comments="",
     )
     (MODEL_DIR / "lstm_classes.json").write_text(
-        json.dumps(CLASSES, indent=2),
-        encoding="utf-8",
+        json.dumps(CLASSES, indent=2), encoding="utf-8"
     )
 
     print("\n===== HELD-OUT TEST RESULTS =====")
