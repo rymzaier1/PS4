@@ -5,12 +5,12 @@ import time
 import argparse
 from pathlib import Path
 
-from hand_tracker import HandTracker
+from src.tracking.hand_tracker import HandTracker
 
 
 SEQUENCE_LENGTH = 30
 CLASSES = ["A", "B", "C", "D", "E"]
-SAMPLES_PER_CLASS = 30
+DEFAULT_SAMPLES_PER_CLASS = 30
 
 
 def main():
@@ -51,7 +51,7 @@ def main():
 
     try:
 
-        while sample_number <= SAMPLES_PER_CLASS:
+        while sample_number <= samples_per_class:
 
             ret, frame = cap.read()
 
@@ -95,7 +95,7 @@ def main():
 
             status = (
                 f"Class: {label} | "
-                f"Sample: {sample_number}/{SAMPLES_PER_CLASS}"
+                f"Sample: {sample_number}/{samples_per_class}"
             )
 
             cv2.putText(
